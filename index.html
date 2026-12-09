@@ -65,7 +65,10 @@
         <img id="vallyImage" src="images/vally/pointing1.webp" alt="Vally">
           <div class="vally-speech">
             <div class="vally-bubble" id="vallyText"></div>
-            <button id="vallyNext">Got it ✨</button>
+            <div class="vally-actions">
+              <button id="vallyNext">Got it ✨</button>
+              <button id="vallyChatFromOverlay" class="vally-chat-pill" type="button">Chat with Vally 💬</button>
+            </div>
           </div>
       </div>
     </div>
@@ -360,6 +363,51 @@
 
 
 
+  <!-- Floating Vally Chat Button & Drawer -->
+  <button id="vallyChatFab" class="vally-chat-fab hidden" type="button" aria-label="Chat with Vally">
+    <img src="images/vally/pointing1.webp" alt="" class="vally-fab-avatar">
+    <span>Chat with Vally 💬</span>
+  </button>
+
+  <div id="vallyChatModal" class="vally-chat-modal hidden" role="dialog" aria-modal="true" aria-labelledby="vallyChatTitle">
+    <div class="vally-chat-window">
+      <div class="vally-chat-header">
+        <div class="vally-chat-identity">
+          <img id="vallyChatAvatar" src="images/vally/exited.webp" alt="Vally">
+          <div>
+            <h2 id="vallyChatTitle">Vally 💌</h2>
+            <p id="vallyChatStatus" class="vally-chat-status">Your talking Valentine's card</p>
+          </div>
+        </div>
+        <div class="vally-chat-header-actions">
+          <button id="vallyChatDownload" class="vally-chat-download hidden" type="button" title="Download chat as .txt" aria-label="Download chat as text file">⬇️</button>
+          <button id="vallyChatClose" class="vally-chat-close" type="button" aria-label="Close chat">✕</button>
+        </div>
+      </div>
+
+      <div id="vallyChatMessages" class="vally-chat-messages" aria-live="polite"></div>
+
+      <div id="vallyQuickPrompts" class="vally-quick-prompts">
+        <button type="button" class="vally-chip" data-prompt="Hey Vally, how are you?">Hey Vally, how are you? 😊</button>
+        <button type="button" class="vally-chip" data-prompt="What does Nipuna really feel about me?">What does Nipuna feel about me? 💖</button>
+        <button type="button" class="vally-chip" data-prompt="Why did Nipuna make this card?">Why did he make this card? 💌</button>
+        <button type="button" class="vally-chip" data-prompt="Tell me a secret about this card!">Tell me a secret 🎁</button>
+      </div>
+
+      <form id="vallyChatForm" class="vally-chat-form" autocomplete="off">
+        <input
+          id="vallyChatInput"
+          type="text"
+          maxlength="500"
+          placeholder="Say something to Vally..."
+          aria-label="Message to Vally"
+        />
+        <button id="vallyChatSend" type="submit">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="vally-config.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

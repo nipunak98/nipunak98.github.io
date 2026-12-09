@@ -70,6 +70,10 @@ const preloadImages = [
   "images/vally/explain question.webp",
   "images/vally/music.webp",
   "images/vally/moon.webp",
+  "images/vally/confused.webp",
+  "images/vally/embearreced.webp",
+  "images/vally/shy.webp",
+  "images/vally/pointing1.webp",
   
 ];
 
@@ -747,7 +751,12 @@ function createTapHeart(x, y) {
 
 /* Listen for taps anywhere on the page */
 document.addEventListener("click", (e) => {
-  if (!e.target.closest(".card")) {
+  if (
+    !e.target.closest(".card") &&
+    !e.target.closest(".vally-chat-modal") &&
+    !e.target.closest(".vally-chat-fab") &&
+    !e.target.closest(".vally-chat-pill")
+  ) {
     createTapHeart(e.clientX, e.clientY);
   }
 });
@@ -1041,6 +1050,7 @@ function showVallyIntro() {
     return;
   }
 
+  vallyChatFab?.classList.add("hidden");
   document.querySelector(".scene").classList.add("locked");
   document.querySelector(".scene").style.filter = "blur(4px)";
   vallyOverlay.classList.remove("hidden");
@@ -1113,6 +1123,7 @@ function hideVally() {
   vallyOverlay.classList.add("hidden");
 
   vallyActive = false; //  allow interaction
+  vallyChatFab?.classList.remove("hidden");
 }
 
 
@@ -1148,6 +1159,7 @@ function updateVallyEnding() {
 
 
 function showVallyEnding() {
+  vallyChatFab?.classList.add("hidden");
   document.querySelector(".scene").style.filter = "blur(4px)";
    vallyOverlay.classList.remove("hidden");
 
@@ -1475,3 +1487,513 @@ function showFinalMessage() {
     replayCredits();        // restart credits
   });
 }
+
+/* ================= VALLY AI CHAT ================= */
+
+const vallyChatFab = document.getElementById("vallyChatFab");
+const vallyChatFromOverlay = document.getElementById("vallyChatFromOverlay");
+const vallyChatModal = document.getElementById("vallyChatModal");
+const vallyChatClose = document.getElementById("vallyChatClose");
+const vallyChatDownload = document.getElementById("vallyChatDownload");
+const vallyChatAvatar = document.getElementById("vallyChatAvatar");
+const vallyChatStatus = document.getElementById("vallyChatStatus");
+const vallyChatMessages = document.getElementById("vallyChatMessages");
+const vallyQuickPrompts = document.getElementById("vallyQuickPrompts");
+const vallyChatForm = document.getElementById("vallyChatForm");
+const vallyChatInput = document.getElementById("vallyChatInput");
+const vallyChatSend = document.getElementById("vallyChatSend");
+
+const VALLY_MOOD_IMAGES = {
+  "exited": "images/vally/exited.webp",
+  "happy jump": "images/vally/Happy jump.webp",
+  "shy": "images/vally/shy.webp",
+  "laughing shy": "images/vally/laughing shy.webp",
+  "nerd explain": "images/vally/nerd explain.webp",
+  "explain": "images/vally/explain.webp",
+  "explain question": "images/vally/explain question.webp",
+  "secret": "images/vally/secret.webp",
+  "sad concern": "images/vally/sad concern.webp",
+  "confused": "images/vally/confused.webp",
+  "embearreced": "images/vally/embearreced.webp",
+  "hands n hips": "images/vally/hands n hips.webp",
+  "pointing": "images/vally/pointing.webp",
+  "pointing up": "images/vally/pointing up.webp",
+  "music": "images/vally/music.webp",
+  "moon": "images/vally/moon.webp"
+};
+
+const vallyConversation = [];
+let vallyChatInitialized = false;
+let isVallyReplying = false;
+
+function getVallySessionId() {
+  const storageKey = "vally_chat_session_id";
+  try {
+    let id = sessionStorage.getItem(storageKey);
+    if (!id) {
+      id = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      sessionStorage.setItem(storageKey, id);
+    }
+    return id;
+  } catch (e) {
+    return `s_${Date.now().toString(36)}`;
+  }
+}
+
+const vallySessionId = getVallySessionId();
+
+function getVallyConfig() {
+  return window.VALLY_CONFIG || {};
+}
+
+function setVallyMood(moodKey) {
+  if (!vallyChatAvatar) return;
+  const normalized = (moodKey || "").trim().toLowerCase();
+  const src = VALLY_MOOD_IMAGES[normalized] || VALLY_MOOD_IMAGES["exited"];
+  const cached = imageCache[src];
+  vallyChatAvatar.src = cached ? cached.src : src;
+}
+
+function buildVallySystemPrompt() {
+  const cfg = getVallyConfig();
+  const recipient = cfg.recipientName || "Sajeeka";
+  const creator = cfg.creatorName || "Nipuna";
+  const feelings = (cfg.feelingsAboutSajeeka || []).map(f => `- ${f}`).join("\n");
+  const memories = (cfg.sharedMemoriesAndDetails || []).map(m => `- ${m}`).join("\n");
+  const points = (cfg.pointsAboutNipuna || []).map(p => `- ${p}`).join("\n");
+  const rules = (cfg.personalityNotes || []).map(r => `- ${r}`).join("\n");
+  const moodList = Object.keys(VALLY_MOOD_IMAGES).join(", ");
+
+  return [
+    `You are Vally, the warm, playful, living Valentine's Day greeting card created by ${creator} especially for ${recipient}.`,
+    `You are talking directly to ${recipient} like a real, caring friend who genuinely knows and roots for ${creator}.`,
+    "",
+    `${creator}'s genuine deepest feelings for ${recipient}:`,
+    feelings || `- ${creator} cares deeply about ${recipient}.`,
+    "",
+    "Shared context & card details you know:",
+    memories || `- This card is for ${recipient}'s Valentine's Day and 24th birthday.`,
+    "",
+    `Good points about ${creator} you can share naturally when relevant:`,
+    points || `- ${creator} put a lot of heart into creating you just for ${recipient}.`,
+    "",
+    "How to talk:",
+    rules || "- Be warm, natural, concise (2-4 sentences), respectful, and never pushy.",
+    `- Whenever ${recipient} asks about ${creator}, why he made this card, or how he feels, answer honestly and tenderly using his real feelings above without sounding scripted or overwhelming.`,
+    "- Never invent fake real-life events that aren't in the context above.",
+    "",
+    `IMPORTANT FORMAT RULE: Start every reply with exactly one mood tag in brackets from this list: [${moodList}], e.g. [MOOD:shy] followed by your reply text.`
+  ].join("\n");
+}
+
+function parseVallyMoodReply(rawReply) {
+  const text = (rawReply || "").trim();
+  const match = text.match(/^\[MOOD:([^\]]+)\]\s*/i);
+  if (!match) {
+    return { mood: "exited", text };
+  }
+  return {
+    mood: match[1].trim().toLowerCase(),
+    text: text.slice(match[0].length).trim()
+  };
+}
+
+function appendChatMessage(role, text) {
+  const msg = document.createElement("div");
+  msg.className = `vally-msg ${role}`;
+  msg.textContent = text;
+  vallyChatMessages.appendChild(msg);
+  vallyChatMessages.scrollTop = vallyChatMessages.scrollHeight;
+  return msg;
+}
+
+function showVallyTypingIndicator() {
+  const indicator = document.createElement("div");
+  indicator.className = "vally-msg bot typing";
+  indicator.innerHTML =
+    '<span class="vally-typing-dot"></span><span class="vally-typing-dot"></span><span class="vally-typing-dot"></span>';
+  vallyChatMessages.appendChild(indicator);
+  vallyChatMessages.scrollTop = vallyChatMessages.scrollHeight;
+  return indicator;
+}
+
+let loggedFallbackNotice = false;
+let fallbackCycleIndex = 0;
+
+function trySolveSimpleMath(text) {
+  const cleaned = text
+    .toLowerCase()
+    .replace(/what('s| is)|calculate|equals|=|\?/g, " ")
+    .replace(/\bplus\b/g, "+")
+    .replace(/\bminus\b/g, "-")
+    .replace(/\btimes\b|\bmultiplied by\b/g, "*")
+    .replace(/\bdivided by\b/g, "/")
+    .trim();
+
+  const match = cleaned.match(/^(-?\d+(?:\.\d+)?)\s*([+\-*/x×÷])\s*(-?\d+(?:\.\d+)?)$/);
+  if (!match) return null;
+
+  const a = Number(match[1]);
+  const op = match[2];
+  const b = Number(match[3]);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+
+  let result;
+  if (op === "+") result = a + b;
+  else if (op === "-") result = a - b;
+  else if (op === "*" || op === "x" || op === "×") result = a * b;
+  else if (op === "/" || op === "÷") {
+    if (b === 0) return { expr: `${a} ÷ ${b}`, zeroDiv: true };
+    result = a / b;
+  }
+
+  const formatted = Number.isInteger(result) ? String(result) : Number(result.toFixed(4)).toString();
+  return { expr: `${a} ${op} ${b}`, result: formatted };
+}
+
+function buildLocalFallbackReply(userText) {
+  if (!loggedFallbackNotice) {
+    loggedFallbackNotice = true;
+    console.info("Vally AI endpoint not configured yet in vally-config.js; using built-in offline responses.");
+  }
+
+  const cfg = getVallyConfig();
+  const recipient = cfg.recipientName || "Sajeeka";
+  const creator = cfg.creatorName || "Nipuna";
+  const lower = userText.trim().toLowerCase();
+
+  const math = trySolveSimpleMath(userText);
+  if (math) {
+    if (math.zeroDiv) {
+      return `[MOOD:confused] Dividing by zero?! Even ${creator} told me my one brain cell shouldn't attempt that! 😵‍💫`;
+    }
+    return `[MOOD:nerd explain] Even with just one brain cell, I know ${math.expr} = ${math.result}! 🤓✨`;
+  }
+
+  if (/^(hi|hey|hello|heyy+|hola|yo|good morning|good afternoon|good evening|good night)\b/.test(lower)) {
+    return `[MOOD:exited] Heyy ${recipient}! 😊 So happy you opened the chat—how's your day going so far?`;
+  }
+
+  if (/(how are you|how r u|how's it going|what's up|sup\b)/.test(lower)) {
+    return `[MOOD:Happy jump] I'm doing awesome! My one little brain cell is buzzing with excitement just talking to you 😊 What's on your mind?`;
+  }
+
+  if (/(who are you|what are you|your name)/.test(lower)) {
+    return `[MOOD:hands n hips] I'm Vally! The world's only talking Valentine's & birthday card, built by ${creator} especially for you 💌`;
+  }
+
+  if (/(my name|who am i)/.test(lower)) {
+    return `[MOOD:pointing] You're ${recipient}, of course! And according to ${creator}, you have two very big brain cells—way smarter than me 😉`;
+  }
+
+  if (/(how old|my age|birthday|24)/.test(lower) && !/(secret|surprise|heart)/.test(lower)) {
+    return `[MOOD:Happy jump] You're celebrating 24 amazing years! 🎂✨ And trust me, there's a whole hidden surprise on this page waiting for you too 😉`;
+  }
+
+  if (/(time|what day|today's date|date today)/.test(lower)) {
+    const now = new Date();
+    return `[MOOD:pointing up] Right now it's ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} on ${now.toLocaleDateString()}! ⏰`;
+  }
+
+  if (/(joke|funny|make me laugh)/.test(lower)) {
+    return `[MOOD:laughing shy] Why did ${creator} only give me one brain cell? Because if I had two, I'd probably try to outsmart you—and nobody can do that! 😄✨`;
+  }
+
+  if (/(tired|exhausted|sleepy|long day|stressed|sad|down|upset|bad day)/.test(lower)) {
+    return `[MOOD:sad concern] Aw, I'm really sorry you're feeling that way, ${recipient} 🫂 Please take a breather and be gentle with yourself today—${creator} genuinely cares about your peace and happiness.`;
+  }
+
+  if (/(happy|good|great|amazing|awesome|fine|okay|ok\b)/.test(lower) && lower.length < 40) {
+    return `[MOOD:Happy jump] Yay, that makes me so happy to hear! 💖 Keep shining, ${recipient}!`;
+  }
+
+  if (/(thank|thanks|thx|ty\b)/.test(lower)) {
+    return `[MOOD:shy] Aww, anytime ${recipient}! 💕 Seeing you smile is literally why I exist.`;
+  }
+
+  if (/(sigiriya|vr|elephant|work|job)/.test(lower)) {
+    return `[MOOD:exited] Oh I know about Sigiriya VR and spotting elephants from a distance! 🐘🌅 You work so hard explaining headsets with a smile even on tired days.`;
+  }
+
+  if (/(secret|surprise|heart)/.test(lower)) {
+    return `[MOOD:secret] Pssst… keep an eye on the falling red hearts ❤️ Try tapping 24 of them—there's a birthday surprise waiting for you! 🎁`;
+  }
+
+  if (/(feel|love|like me|think about me|care|why.*card|why.*make|nipuna|creator)/.test(lower)) {
+    return `[MOOD:shy] Honestly? ${creator} cares about you deeply and wanted you to feel truly valued and never forgotten 💖 He spent hours coding every detail of me just to put a smile on your face.`;
+  }
+
+  if (/(bye|see you|gtg|goodnight|talk later)/.test(lower)) {
+    return `[MOOD:laughing shy] Bye for now, ${recipient}! 💖 Come back and tap my chat button anytime you feel like talking.`;
+  }
+
+  const conversationalReplies = [
+    `[MOOD:explain] Hmm, my one brain cell is thinking about "${userText.trim()}"! Tell me a little more about what you mean? 😊`,
+    `[MOOD:laughing shy] Haha, I love how random and real you are! What else is on your mind today, ${recipient}? ✨`,
+    `[MOOD:pointing up] Wait—that's actually a fun thought! Speaking of thoughts, have you asked me what ${creator} really thinks about you yet? 😉`,
+    `[MOOD:confused] Ooh, you're testing my single brain cell aren't you? 😅 Try asking me a math question, a joke, or anything about ${creator}!`
+  ];
+  const reply = conversationalReplies[fallbackCycleIndex % conversationalReplies.length];
+  fallbackCycleIndex++;
+  return reply;
+}
+
+async function callConfiguredEndpoint(endpoint, systemPrompt, history) {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sessionId: vallySessionId,
+      systemPrompt,
+      messages: history
+    })
+  });
+
+  if (!response.ok) {
+    throw new Error(`Proxy error (${response.status})`);
+  }
+
+  const data = await response.json();
+  if (typeof data.reply === "string" && data.reply.trim()) {
+    return data.reply;
+  }
+  if (data.choices?.[0]?.message?.content) {
+    return data.choices[0].message.content;
+  }
+  if (data.candidates?.[0]?.content?.parts?.[0]?.text) {
+    return data.candidates[0].content.parts[0].text;
+  }
+  throw new Error("Unexpected response format from chat endpoint");
+}
+
+function toGeminiContents(history) {
+  const contents = [];
+  for (const m of history) {
+    const role = m.role === "assistant" ? "model" : "user";
+    const text = String(m.content || "").trim();
+    if (!text) continue;
+    if (contents.length === 0 && role !== "user") continue;
+    const last = contents[contents.length - 1];
+    if (last && last.role === role) {
+      last.parts.push({ text });
+    } else {
+      contents.push({ role, parts: [{ text }] });
+    }
+  }
+  return contents;
+}
+
+async function callLocalTestProvider(localTest, systemPrompt, history) {
+  const model = localTest.model || "gemini-3.5-flash-lite";
+
+  if (localTest.provider === "openai") {
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${localTest.apiKey}`
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...history.map(m => ({
+            role: m.role === "assistant" ? "assistant" : "user",
+            content: m.content
+          }))
+        ]
+      })
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.error?.message || `OpenAI error (${res.status})`);
+    }
+    const data = await res.json();
+    return data.choices?.[0]?.message?.content || "";
+  }
+
+  // Default: Gemini REST API for local testing
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(localTest.apiKey)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: toGeminiContents(history)
+    })
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData?.error?.message || `Gemini error (${res.status})`);
+  }
+  const data = await res.json();
+  return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+}
+
+async function requestVallyReply(userMessage) {
+  const cfg = getVallyConfig();
+  const systemPrompt = buildVallySystemPrompt();
+  const recentHistory = vallyConversation.slice(-16);
+
+  if (cfg.endpoint && cfg.endpoint.trim()) {
+    return await callConfiguredEndpoint(cfg.endpoint.trim(), systemPrompt, recentHistory);
+  }
+
+  if (cfg.localTest?.apiKey && cfg.localTest.apiKey.trim()) {
+    return await callLocalTestProvider(cfg.localTest, systemPrompt, recentHistory);
+  }
+
+  return buildLocalFallbackReply(userMessage);
+}
+
+async function sendMessageToVally(rawText) {
+  const text = (rawText || "").trim();
+  if (!text || isVallyReplying) return;
+
+  isVallyReplying = true;
+  vallyChatSend.disabled = true;
+  vallyChatInput.value = "";
+  vallyChatStatus.textContent = "Thinking… 💭";
+
+  appendChatMessage("user", text);
+  vallyConversation.push({ role: "user", content: text, timestamp: new Date().toISOString() });
+
+  const typingEl = showVallyTypingIndicator();
+
+  try {
+    const rawReply = await requestVallyReply(text);
+    const parsed = parseVallyMoodReply(rawReply);
+    typingEl.remove();
+
+    const replyText = parsed.text || "My one brain cell blinked! Can you ask me that again? 😅";
+    setVallyMood(parsed.mood);
+    appendChatMessage("bot", replyText);
+    vallyConversation.push({ role: "assistant", content: replyText, timestamp: new Date().toISOString() });
+    vallyChatStatus.textContent = "Your talking Valentine's card";
+  } catch (err) {
+    console.error("Vally chat error:", err);
+    if (vallyConversation.length && vallyConversation[vallyConversation.length - 1].role === "user") {
+      vallyConversation.pop();
+    }
+    typingEl.remove();
+    setVallyMood("sad concern");
+    const fallback = "Oops, my one brain cell lost connection for a second 😅 Try asking me again in a moment!";
+    appendChatMessage("bot", fallback);
+    vallyChatStatus.textContent = "Connection hiccup — try again";
+  } finally {
+    isVallyReplying = false;
+    vallyChatSend.disabled = false;
+    vallyChatInput.focus();
+  }
+}
+
+function formatVallyChatTranscript() {
+  const cfg = getVallyConfig();
+  const recipient = cfg.recipientName || "Sajeeka";
+  const lines = [
+    `Vally & ${recipient} Chat Transcript`,
+    `Session: ${vallySessionId}`,
+    `Exported: ${new Date().toLocaleString()}`,
+    "========================================",
+    ""
+  ];
+
+  for (const entry of vallyConversation) {
+    const speaker = entry.role === "user" ? recipient : "Vally";
+    const time = entry.timestamp ? new Date(entry.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+    lines.push(`[${time}] ${speaker}: ${entry.content}`);
+  }
+
+  return lines.join("\n");
+}
+
+function downloadVallyChatTxt() {
+  const content = formatVallyChatTranscript();
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `vally-chat-${new Date().toISOString().slice(0, 10)}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  return content;
+}
+
+window.downloadVallyChatTxt = downloadVallyChatTxt;
+
+function openVallyChat() {
+  startBackgroundMusic();
+  vallyChatModal.classList.remove("hidden");
+
+  const cfg = getVallyConfig();
+  if (vallyChatDownload) {
+    vallyChatDownload.classList.toggle("hidden", !cfg.showChatDownloadButton);
+  }
+
+  if (!vallyChatInitialized) {
+    vallyChatInitialized = true;
+    const welcome =
+      cfg.welcomeMessage ||
+      "Hey Sajeeka! 💕 Ask me anything—I'm here to chat like a normal person!";
+    setVallyMood("exited");
+    appendChatMessage("bot", welcome);
+    vallyConversation.push({ role: "assistant", content: welcome, timestamp: new Date().toISOString() });
+  }
+
+  setTimeout(() => vallyChatInput?.focus(), 60);
+}
+
+function closeVallyChat() {
+  vallyChatModal.classList.add("hidden");
+}
+
+vallyChatFab?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  openVallyChat();
+});
+
+vallyChatFromOverlay?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  openVallyChat();
+});
+
+vallyChatClose?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  closeVallyChat();
+});
+
+vallyChatDownload?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  downloadVallyChatTxt();
+});
+
+vallyChatModal?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (e.target === vallyChatModal) {
+    closeVallyChat();
+  }
+});
+
+vallyChatForm?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  sendMessageToVally(vallyChatInput.value);
+});
+
+vallyQuickPrompts?.addEventListener("click", (e) => {
+  const chip = e.target.closest(".vally-chip");
+  if (!chip) return;
+  e.stopPropagation();
+  const prompt = chip.getAttribute("data-prompt");
+  if (prompt) {
+    sendMessageToVally(prompt);
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !vallyChatModal.classList.contains("hidden")) {
+    closeVallyChat();
+  }
+});
