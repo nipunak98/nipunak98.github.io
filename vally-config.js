@@ -13,7 +13,7 @@
 window.VALLY_CONFIG = {
   // Recommended for GitHub Pages: paste your deployed Cloudflare Worker URL here.
   // Example: "https://vally-chat-proxy.your-subdomain.workers.dev"
-  endpoint: "",
+  endpoint: "https://vally-chat.nipunakusal98.workers.dev",
 
   // Optional: only for quick local testing on your own machine (leave "" before pushing to GitHub!)
   // Supported providers when testing directly: "gemini" | "openai"
